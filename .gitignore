@@ -1,0 +1,8 @@
+# Discos de VM y diccionarios grandes
+*.vdi
+*.ova
+*.iso
+rockyou.txt
+# Basura del sistema
+*.swp
+*~
