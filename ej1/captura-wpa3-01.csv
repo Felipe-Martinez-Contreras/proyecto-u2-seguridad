@@ -1,0 +1,7 @@
+
+BSSID, First time seen, Last time seen, channel, Speed, Privacy, Cipher, Authentication, Power, # beacons, # IV, LAN IP, ID-length, ESSID, Key
+02:00:00:00:00:00, 2026-11-28 17:44:47, 2026-11-28 17:51:54,  6,  54, WPA3 WPA2, CCMP, SAE, -28,     3931,        5,   0.  0.  0.  0,  23, RedSeguridadFelipe-WPA3, 
+
+Station MAC, First time seen, Last time seen, Power, # packets, BSSID, Probed ESSIDs
+02:00:00:00:01:00, 2026-11-28 17:44:57, 2026-11-28 17:51:46, -29,      657, 02:00:00:00:00:00,
+
