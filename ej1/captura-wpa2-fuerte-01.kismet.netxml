@@ -3,11 +3,11 @@
 
 <detection-run kismet-version="airodump-ng-1.0" start-time="Sun Nov 29 10:58:45 2026">
 
-	<wireless-network number="1" type="infrastructure" first-time="Sun Nov 29 10:58:45 2026" last-time="Sun Nov 29 22:20:01 2026">
-		<SSID first-time="Sun Nov 29 10:58:45 2026" last-time="Sun Nov 29 22:20:01 2026">
+	<wireless-network number="1" type="infrastructure" first-time="Sun Nov 29 10:58:45 2026" last-time="Mon Nov 30 00:03:18 2026">
+		<SSID first-time="Sun Nov 29 10:58:45 2026" last-time="Mon Nov 30 00:03:18 2026">
 			<type>Beacon</type>
 			<max-rate>54.000000</max-rate>
-			<packets>28699</packets>
+			<packets>63739</packets>
 			<beaconrate>10</beaconrate>
 			<encryption>WPA+PSK</encryption>
 			<encryption>WPA+AES-CCM</encryption>
@@ -16,7 +16,7 @@
 		<BSSID>02:00:00:00:00:00</BSSID>
 		<manuf>Unknown</manuf>
 		<channel>6</channel>
-		<freqmhz>2437 30463</freqmhz>
+		<freqmhz>2437 65563</freqmhz>
 		<maxseenrate>54000</maxseenrate>
 		<carrier>IEEE 802.11b+</carrier>
 		<encoding>CCK</encoding>
@@ -24,12 +24,12 @@
 			<LLC>16</LLC>
 			<data>16</data>
 			<crypt>0</crypt>
-			<total>30463</total>
+			<total>65563</total>
 			<fragments>0</fragments>
 			<retries>0</retries>
 		</packets>
 		<datasize>0</datasize>
-		<wireless-client number="1" type="established" first-time="Sun Nov 29 10:59:07 2026" last-time="Sun Nov 29 22:19:28 2026">
+		<wireless-client number="1" type="established" first-time="Sun Nov 29 10:59:07 2026" last-time="Mon Nov 30 00:00:15 2026">
 			<client-mac>02:00:00:00:01:00</client-mac>
 			<client-manuf>Unknown</client-manuf>
 			<channel>6</channel>
@@ -40,7 +40,7 @@
 				<LLC>0</LLC>
 				<data>0</data>
 				<crypt>0</crypt>
-				<total>1099</total>
+				<total>1129</total>
 				<fragments>0</fragments>
 				<retries>0</retries>
 			</packets>
@@ -73,7 +73,7 @@
 			<max_signal_rssi>-28</max_signal_rssi>
 			<max_noise_rssi>0</max_noise_rssi>
 		</snr-info>
-		<bsstimestamp>1796008802002369</bsstimestamp>
+		<bsstimestamp>1796014998939923</bsstimestamp>
 		<cdp-device></cdp-device>
 		<cdp-portid></cdp-portid>
 	</wireless-network>
