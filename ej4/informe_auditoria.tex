@@ -1,0 +1,220 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------
+% Informe de Auditoria de Seguridad - Proyecto Unidad 2
+% Seguridad Informatica 2026-2 - Universidad de Talca
+% Autor: Felipe Martinez Contreras
+% Compilar con: pdflatex informe_auditoria.tex  (dos veces, por el indice)
+% ------------------------------------------------------------------
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\definecolor{codebg}{HTML}{F4F4F4}
+
+% --- Encabezado / pie ---
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Informe de auditoria}
+\rhead{\small Seguridad Informatica -- Proyecto U2}
+\cfoot{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titlespacing{\section}{0pt}{9pt}{4pt}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  framesep=4pt,
+  breaklines=true,
+  columns=fullflexible,
+  xleftmargin=4pt,
+  aboveskip=5pt,
+  belowskip=5pt
+}
+
+\setlist[itemize]{leftmargin=1.4em,topsep=2pt,itemsep=1pt}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Informe de auditoria de seguridad}\\[3pt]
+  {\large Red WiFi, red local y aplicacion web}\\[6pt]
+  Felipe Martinez Contreras \\
+  Seguridad Informatica 2026-2 -- Universidad de Talca \\
+  Noviembre 2026
+\end{center}
+
+\vspace{6pt}
+
+% ==================================================================
+\section{Resumen}
+% ==================================================================
+En este trabajo revise la seguridad de tres cosas: mi red WiFi, la red local por la que viajan los datos y una aplicacion web de practica llamada DVWA. La idea era ponerme en el lugar de un atacante y ver hasta donde podia llegar, para despues corregir los problemas. Todas las pruebas las hice en mi propio laboratorio (maquinas virtuales y una red aislada), nunca contra equipos de otras personas.
+
+El resultado fue que el entorno tenia varios problemas serios. Los mas importantes:
+
+\begin{itemize}
+  \item La contrasena del WiFi era muy facil (\texttt{123456789}), asi que logre averiguarla en pocos segundos.
+  \item Dentro de la red pude ``meterme en medio'' de la comunicacion y ver el usuario y la contrasena de la aplicacion, porque viajaban sin proteccion.
+  \item La aplicacion web aceptaba datos maliciosos: pude sacar las contrasenas de todos los usuarios, ejecutar comandos en el servidor, guardar codigo que se ejecuta en el navegador de otros, cambiar la contrasena del administrador con un enlace falso y probar miles de contrasenas en el login sin que me bloqueara.
+\end{itemize}
+
+Despues corregi los cinco problemas de la aplicacion directamente en el codigo y volvi a probar cada ataque para confirmar que ya no funcionaba. En la red mostre que, usando WPA3 con una buena contrasena y usando HTTPS, los ataques dejan de servir. Mas abajo detallo cada problema, que tan grave es y como se arregla.
+
+% ==================================================================
+\section{Que revise y como}
+% ==================================================================
+Trabaje en una red aislada (\texttt{192.168.56.0/24}) montada en VirtualBox. Estos fueron los equipos:
+
+\begin{center}
+\begin{tabular}{l l l}
+\toprule
+\textbf{Equipo} & \textbf{Direccion} & \textbf{Para que lo use} \\
+\midrule
+Kali Linux & \texttt{192.168.56.102} & Desde aqui hice los ataques; aqui corre DVWA \\
+Metasploitable2 & \texttt{192.168.56.103} & Servidor web sin cifrar (victima) \\
+Windows & \texttt{192.168.56.1} & El equipo ``victima'' del ataque en la red \\
+Red WiFi & SSID \texttt{RedSeguridadFelipe} & Montada con radios virtuales (\texttt{mac80211\_hwsim}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La red WiFi la simule con un modulo del sistema que crea ``radios'' virtuales, con permiso del profesor, porque no tenia una antena WiFi que sirviera para capturar trafico. El punto de acceso lo levante con \texttt{hostapd}.
+
+Segui el orden tipico de una auditoria: primero mirar y entender el entorno, luego buscar fallas, despues aprovecharlas con una prueba que cualquiera pueda repetir, y por ultimo corregir y volver a probar. Para calificar que tan grave es cada problema use CVSS (un puntaje estandar de 0 a 10) y los clasifique segun el \textbf{OWASP Top 10 2017} y su codigo CWE.
+
+\textbf{Herramientas:} aircrack-ng (airodump, aireplay, aircrack), hostapd, Ettercap, tcpdump, OpenSSL, Hydra con el diccionario rockyou, Docker y Git.
+
+% ==================================================================
+\section{Resumen de los problemas encontrados}
+% ==================================================================
+\begin{center}
+\begin{tabular}{c l c l l}
+\toprule
+\textbf{N\textordmasculine} & \textbf{Problema} & \textbf{CVSS} & \textbf{OWASP 2017 / CWE} & \textbf{Estado} \\
+\midrule
+1 & Ejecutar comandos en el servidor & 8,8 & A1 / CWE-78 & Corregido \\
+2 & Inyeccion SQL (robo de la BD) & 8,8 & A1 / CWE-89 & Corregido \\
+3 & Ataque ``en medio'' (ARP) en la red & 8,1 & -- / CWE-290 & Mitigado con HTTPS \\
+4 & Cambio de contrasena con enlace falso & 8,1 & A5 / CWE-352 & Corregido \\
+5 & Login sin limite de intentos & 7,5 & A2 / CWE-307 & Corregido \\
+6 & Enganar al DNS & 7,3 & -- / CWE-350 & Pendiente \\
+7 & Contrasena del WiFi muy debil & 7,1 & -- / CWE-521 & Mitigado \\
+8 & Contrasenas que viajan sin cifrar & 6,5 & A3 / CWE-319 & Mitigado con HTTPS \\
+9 & Guardar codigo malicioso (XSS) & 5,4 & A7 / CWE-79 & Corregido \\
+10 & Expulsar clientes del WiFi & 4,3 & -- / CWE-306 & Mitigado \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ==================================================================
+\section{Los problemas en detalle}
+% ==================================================================
+
+\subsection*{En la aplicacion web (DVWA)}
+
+\noindent\textbf{1. Ejecutar comandos en el servidor} --- CVSS 8,8 (A1, CWE-78)\\
+La pagina de ``ping'' juntaba lo que yo escribia con la orden del sistema sin revisarlo. Si escribia \texttt{127.0.0.1; whoami}, el servidor ejecutaba tambien el segundo comando y me mostraba su usuario. \emph{Como lo arregle (commit 88098f2):} ahora el campo solo acepta una IP valida y, si no lo es, se rechaza antes de llegar al sistema. Evidencia: \texttt{ej3\_12}, \texttt{ej3\_13}.
+
+\noindent\textbf{2. Inyeccion SQL} --- CVSS 8,8 (A1, CWE-89)\\
+El buscador de usuarios metia mi texto directo en la consulta a la base de datos. Escribiendo \texttt{1' UNION SELECT user, password FROM users -- } la aplicacion me devolvio el usuario y la contrasena de todos (guardadas como MD5, que es facil de romper). \emph{Como lo arregle (commit 07db026):} use ``consultas preparadas'', que separan el dato del codigo de la consulta, asi el texto ya no se interpreta como una orden. Evidencia: \texttt{ej3\_11}, \texttt{ej3\_14}.
+
+\noindent\textbf{4. Cambio de contrasena con enlace falso (CSRF)} --- CVSS 8,1 (A5, CWE-352)\\
+La pagina cambiaba la contrasena con una peticion simple, sin ninguna comprobacion de que venia de verdad desde el sitio. Arme una pagina externa que copiaba ese formulario y, con la sesion del administrador abierta, le cambie la contrasena sin que el hiciera nada. \emph{Como lo arregle (commit 8417f71):} agregue un ``token'' secreto que el formulario legitimo lleva y el servidor verifica; la pagina falsa no lo tiene, asi que se rechaza. (En el Top 10 2017 esto cae en A5, control de acceso.) Evidencia: serie \texttt{ej3\_01}--\texttt{ej3\_10}.
+
+\noindent\textbf{5. Login sin limite de intentos} --- CVSS 7,5 (A2, CWE-307)\\
+El inicio de sesion no bloqueaba ni frenaba despues de muchos intentos fallidos. Con Hydra y el diccionario rockyou probe miles de contrasenas hasta dar con \texttt{admin:password}. \emph{Como lo arregle (commit 0d59358):} ahora cuento los intentos, voy agregando una espera cada vez mayor y bloqueo tras 5 fallos, con lo que la prueba masiva deja de servir.
+
+\noindent\textbf{9. Guardar codigo malicioso (XSS almacenado)} --- CVSS 5,4 (A7, CWE-79)\\
+El libro de visitas guardaba y mostraba el mensaje tal cual. Al escribir \texttt{<script>alert('Hacked')</script>}, ese codigo se ejecutaba en el navegador de todo el que entrara. \emph{Como lo arregle (commit 657cc3d):} ahora el texto se muestra como texto y no como codigo, usando \texttt{htmlspecialchars()}.
+
+\subsection*{En la red local}
+
+\noindent\textbf{3. Ataque ``en medio'' con ARP} --- CVSS 8,1 (CWE-290)\\
+El protocolo ARP confia en cualquiera que responda, asi que logre que los equipos creyeran que mi maquina era el otro extremo y todo el trafico paso por mi. Lo hice con Ettercap y lo confirme viendo en Windows que dos direcciones apuntaban a mi tarjeta. Evidencia: \texttt{ej2\_01}.
+
+\noindent\textbf{8. Contrasenas que viajan sin cifrar} --- CVSS 6,5 (A3, CWE-319)\\
+Como el login de ese servidor usaba HTTP (sin cifrar), estando ``en medio'' pude leer el usuario y la contrasena en texto plano (\texttt{admin} / \texttt{password}). \emph{Defensa que mostre:} levante el mismo login pero con HTTPS. Repeti el ataque y esta vez solo se veian datos cifrados, imposibles de leer (ver anexo A). Evidencia: \texttt{ej2\_02}, \texttt{ej2\_04}.
+
+\noindent\textbf{6. Enganar al DNS} --- CVSS 7,3 (CWE-350)\\
+Estando ``en medio'' tambien pude responder antes que el servidor real cuando la victima preguntaba por un dominio, y mandarla a una direccion mia. Lo probe con un dominio inventado (\texttt{testseguridad.com}) que terminaba apuntando a mi maquina. Evidencia: \texttt{ej2\_03}.
+
+\subsection*{En la red WiFi}
+
+\noindent\textbf{7. Contrasena del WiFi muy debil} --- CVSS 7,1 (CWE-521)\\
+Capture el ``saludo'' que hacen el equipo y el router al conectarse y, como la clave era facil, con aircrack y el diccionario la encontre al toque: \texttt{KEY FOUND! [123456789]}. \emph{Comparacion que hice:} WEP es inseguro de raiz (de hecho las versiones nuevas de hostapd ya ni lo permiten); WPA2 se puede romper por diccionario si la clave es debil; WPA3 usa un metodo (SAE) que resiste ese tipo de ataque. \emph{Defensa que mostre:} con una clave robusta, aircrack reviso casi la mitad del diccionario sin encontrarla. Evidencia: \texttt{ej1\_01}--\texttt{ej1\_03}, \texttt{ej1\_09}.
+
+\noindent\textbf{10. Expulsar clientes del WiFi} --- CVSS 4,3 (CWE-306)\\
+Sin la proteccion de tramas (PMF), pude mandar ordenes para desconectar al cliente y forzar que se volviera a conectar (asi capturaba el saludo del problema 7). \emph{Defensa que mostre:} al activar WPA3 con PMF obligatorio, esa misma orden ya no desconecta al cliente. Evidencia: \texttt{ej1\_04}--\texttt{ej1\_07}.
+
+% ==================================================================
+\section{Relacion con MITRE ATT\&CK}
+% ==================================================================
+MITRE ATT\&CK es un catalogo de tecnicas que usan los atacantes reales. Estas son las que corresponden a mis pruebas:
+
+\begin{center}
+\begin{tabular}{l l l}
+\toprule
+\textbf{Que busca el atacante} & \textbf{Tecnica (codigo)} & \textbf{Problemas} \\
+\midrule
+Entrar por la aplicacion web & Explotar aplicacion publica (T1190) & 1, 2 \\
+Probar muchas contrasenas & Fuerza bruta (T1110) & 5, 7 \\
+Ponerse en medio del trafico & Adversario en medio (T1557) & 3, 6, 8 \\
+Tomar control de una cuenta & Manipulacion de cuenta (T1098) & 4 \\
+Dejar sin servicio & Denegacion de servicio de red (T1498) & 10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ==================================================================
+\section{Recomendaciones}
+% ==================================================================
+\textbf{Lo que ya corregi y comprobe en el laboratorio:}
+\begin{itemize}
+  \item En la aplicacion: consultas preparadas, revisar y limpiar lo que escribe el usuario, mostrar el texto como texto, el token contra enlaces falsos y el bloqueo de intentos en el login. En cada caso volvi a atacar y ya no funciona.
+  \item En la red: HTTPS deja las contrasenas ilegibles aunque el atacante este en medio.
+  \item En el WiFi: WPA3 con proteccion de tramas, contrasena robusta y filtrado de equipos.
+\end{itemize}
+
+\textbf{Lo que recomiendo hacer, de mas a menos urgente:}
+\begin{enumerate}[label=\textbf{\arabic*.}]
+  \item Usar siempre HTTPS y activar HSTS (obliga al navegador a no volver a HTTP), para cerrar tambien los trucos de ``bajar'' la seguridad de la conexion.
+  \item Guardar las contrasenas con bcrypt o Argon2 (con sal) en vez de MD5, para que aunque alguien robe la base de datos no pueda usarlas.
+  \item Protegerse del engano de DNS con entradas fijas en los equipos criticos y protecciones en el switch.
+  \item Separar la red (una parte para invitados o dispositivos IoT) y apagar WPS en el router.
+  \item En la web, agregar cabeceras de seguridad, marcar las cookies como seguras y registrar los intentos de inicio de sesion.
+\end{enumerate}
+
+% ==================================================================
+\section*{Anexo A -- La defensa con HTTPS (sin captura, es salida de terminal)}
+% ==================================================================
+La prueba de la defensa HTTPS no es una imagen sino lo que mostro la terminal, por eso la copio aqui. Busque la contrasena dentro del trafico capturado: con HTTP aparecia tal cual; con HTTPS no aparece nada y solo se ven datos cifrados.
+
+\begin{lstlisting}
+# --- Con HTTP (sin cifrar): la clave se ve ---
+$ sudo tcpdump -A -r ej2_mitm.pcap | grep "username="
+username=admin&password=password&Login=Login
+
+# --- Con HTTPS: no se ve nada util ---
+$ sudo tcpdump -A -r ej2_https.pcap | grep -i "username="
+(sin resultados)
+
+$ sudo tcpdump -A -r ej2_https.pcap | head -5
+... saludo TLS (Client Hello / Server Hello)
+... datos cifrados, ilegibles
+\end{lstlisting}
+
+\noindent Para cerrar: HTTPS usa tres piezas distintas. Una parte asimetrica (RSA/ECDHE) para confirmar con quien hablo y acordar una clave secreta; luego un cifrado simetrico (AES) que es rapido y protege los datos; y una funcion hash (SHA-256) que asegura que nadie los cambio en el camino. MD5 y SHA-1 ya no se aceptan porque se pueden ``chocar'' (dos entradas con el mismo resultado). Si el atacante intenta bajar la seguridad o presenta un certificado falso, lo frenan la verificacion del certificado y HSTS.
+
+\end{document}
