@@ -43,6 +43,7 @@
   belowskip=5pt
 }
 
+\emergencystretch=3em
 \setlist[itemize]{leftmargin=1.4em,topsep=2pt,itemsep=1pt}
 
 \begin{document}
@@ -77,13 +78,13 @@ Despues corregi los cinco problemas de la aplicacion directamente en el codigo y
 % ==================================================================
 Trabaje en una red aislada (\texttt{192.168.56.0/24}) montada en VirtualBox. Estos fueron los equipos:
 
-\begin{center}
+\begin{center}\small
 \begin{tabular}{l l l}
 \toprule
 \textbf{Equipo} & \textbf{Direccion} & \textbf{Para que lo use} \\
 \midrule
-Kali Linux & \texttt{192.168.56.102} & Desde aqui hice los ataques; aqui corre DVWA \\
-Metasploitable2 & \texttt{192.168.56.103} & Servidor web sin cifrar (victima) \\
+Kali Linux & \texttt{192.168.56.102} & Atacante; aqui corre DVWA en Docker \\
+Metasploitable2 & \texttt{192.168.56.103} & Servidor web HTTP (victima del MITM) \\
 Windows & \texttt{192.168.56.1} & El equipo ``victima'' del ataque en la red \\
 Red WiFi & SSID \texttt{RedSeguridadFelipe} & Montada con radios virtuales (\texttt{mac80211\_hwsim}) \\
 \bottomrule
@@ -94,19 +95,19 @@ La red WiFi la simule con un modulo del sistema que crea ``radios'' virtuales, c
 
 Segui el orden tipico de una auditoria: primero mirar y entender el entorno, luego buscar fallas, despues aprovecharlas con una prueba que cualquiera pueda repetir, y por ultimo corregir y volver a probar. Para calificar que tan grave es cada problema use CVSS (un puntaje estandar de 0 a 10) y los clasifique segun el \textbf{OWASP Top 10 2017} y su codigo CWE.
 
-\textbf{Herramientas:} aircrack-ng (airodump, aireplay, aircrack), hostapd, Ettercap, tcpdump, OpenSSL, Hydra con el diccionario rockyou, Docker y Git.
+\textbf{Herramientas:} aircrack-ng (airodump, aireplay, aircrack, airbase), hostapd, wpa\_supplicant, Ettercap, tcpdump, OpenSSL, Python, Hydra con el diccionario rockyou, Docker y Git.
 
 % ==================================================================
 \section{Resumen de los problemas encontrados}
 % ==================================================================
-\begin{center}
-\begin{tabular}{c l c l l}
+\begin{center}\small
+\setlength{\tabcolsep}{4pt}\begin{tabular}{c l c l l}
 \toprule
 \textbf{N\textordmasculine} & \textbf{Problema} & \textbf{CVSS} & \textbf{OWASP 2017 / CWE} & \textbf{Estado} \\
 \midrule
 1 & Ejecutar comandos en el servidor & 8,8 & A1 / CWE-78 & Corregido \\
 2 & Inyeccion SQL (robo de la BD) & 8,8 & A1 / CWE-89 & Corregido \\
-3 & Ataque ``en medio'' (ARP) en la red & 8,1 & -- / CWE-290 & Mitigado con HTTPS \\
+3 & Ataque ``en medio'' (ARP) en la red & 8,1 & -- / CWE-290 & Parcial (HTTPS) \\
 4 & Cambio de contrasena con enlace falso & 8,1 & A5 / CWE-352 & Corregido \\
 5 & Login sin limite de intentos & 7,5 & A2 / CWE-307 & Corregido \\
 6 & Enganar al DNS & 7,3 & -- / CWE-350 & Pendiente \\
@@ -128,35 +129,39 @@ Segui el orden tipico de una auditoria: primero mirar y entender el entorno, lue
 La pagina de ``ping'' juntaba lo que yo escribia con la orden del sistema sin revisarlo. Si escribia \texttt{127.0.0.1; whoami}, el servidor ejecutaba tambien el segundo comando y me mostraba su usuario. \emph{Como lo arregle (commit 88098f2):} ahora el campo solo acepta una IP valida y, si no lo es, se rechaza antes de llegar al sistema. Evidencia: \texttt{ej3\_12}, \texttt{ej3\_13}.
 
 \noindent\textbf{2. Inyeccion SQL} --- CVSS 8,8 (A1, CWE-89)\\
-El buscador de usuarios metia mi texto directo en la consulta a la base de datos. Escribiendo \texttt{1' UNION SELECT user, password FROM users -- } la aplicacion me devolvio el usuario y la contrasena de todos (guardadas como MD5, que es facil de romper). \emph{Como lo arregle (commit 07db026):} use ``consultas preparadas'', que separan el dato del codigo de la consulta, asi el texto ya no se interpreta como una orden. Evidencia: \texttt{ej3\_11}, \texttt{ej3\_14}.
+El buscador de usuarios metia mi texto directo en la consulta a la base de datos. Escribiendo \texttt{1' UNION SELECT user, password FROM users -- } la aplicacion me devolvio el usuario y la contrasena de todos (guardadas como MD5, que es facil de romper). \emph{Como lo arregle (commit 07db026):} use ``consultas preparadas'', que separan el dato del codigo de la consulta, asi el texto ya no se interpreta como una orden. Al repetir el mismo ataque solo aparece el usuario 1 y no las contrasenas. Evidencia: \texttt{ej3\_11}, \texttt{ej3\_14}.
 
 \noindent\textbf{4. Cambio de contrasena con enlace falso (CSRF)} --- CVSS 8,1 (A5, CWE-352)\\
-La pagina cambiaba la contrasena con una peticion simple, sin ninguna comprobacion de que venia de verdad desde el sitio. Arme una pagina externa que copiaba ese formulario y, con la sesion del administrador abierta, le cambie la contrasena sin que el hiciera nada. \emph{Como lo arregle (commit 8417f71):} agregue un ``token'' secreto que el formulario legitimo lleva y el servidor verifica; la pagina falsa no lo tiene, asi que se rechaza. (En el Top 10 2017 esto cae en A5, control de acceso.) Evidencia: serie \texttt{ej3\_01}--\texttt{ej3\_10}.
+La pagina cambiaba la contrasena con una peticion simple, sin ninguna comprobacion de que venia de verdad desde el sitio. Arme una pagina externa que copiaba ese formulario y, con la sesion del administrador abierta, le cambie la contrasena sin que el hiciera nada. \emph{Como lo arregle (commit 8417f71):} agregue un ``token'' secreto que el formulario legitimo lleva y el servidor verifica; la pagina falsa no lo tiene, asi que se rechaza. (En el Top 10 2017 esto cae en A5, control de acceso.) Evidencia: \texttt{ej3\_04}--\texttt{ej3\_07}.
 
 \noindent\textbf{5. Login sin limite de intentos} --- CVSS 7,5 (A2, CWE-307)\\
-El inicio de sesion no bloqueaba ni frenaba despues de muchos intentos fallidos. Con Hydra y el diccionario rockyou probe miles de contrasenas hasta dar con \texttt{admin:password}. \emph{Como lo arregle (commit 0d59358):} ahora cuento los intentos, voy agregando una espera cada vez mayor y bloqueo tras 5 fallos, con lo que la prueba masiva deja de servir.
+El inicio de sesion no bloqueaba ni frenaba despues de muchos intentos fallidos. Lance Hydra con el diccionario rockyou (14 millones de claves) contra el formulario y encontro \texttt{admin:password} en 8 segundos, porque es una de las primeras claves de la lista. \emph{Como lo arregle (commit 0d59358):} ahora cuento los intentos fallidos en la sesion, agrego una espera que crece con cada fallo y bloqueo tras 5 fallos, con lo que la prueba masiva deja de servir. Evidencia: \texttt{ej3\_08}--\texttt{ej3\_10}.
 
 \noindent\textbf{9. Guardar codigo malicioso (XSS almacenado)} --- CVSS 5,4 (A7, CWE-79)\\
-El libro de visitas guardaba y mostraba el mensaje tal cual. Al escribir \texttt{<script>alert('Hacked')</script>}, ese codigo se ejecutaba en el navegador de todo el que entrara. \emph{Como lo arregle (commit 657cc3d):} ahora el texto se muestra como texto y no como codigo, usando \texttt{htmlspecialchars()}.
+El libro de visitas guardaba y mostraba el mensaje tal cual. Al escribir como mensaje \texttt{<script>}\-\texttt{alert('Hacked')}\-\texttt{</script>}, ese codigo se ejecutaba en el navegador de todo el que entrara. \emph{Como lo arregle (commit 657cc3d):} ahora el texto se muestra como texto y no como codigo, usando \texttt{htmlspecialchars()}. Evidencia: \texttt{ej3\_01}--\texttt{ej3\_03}.
 
 \subsection*{En la red local}
 
 \noindent\textbf{3. Ataque ``en medio'' con ARP} --- CVSS 8,1 (CWE-290)\\
-El protocolo ARP confia en cualquiera que responda, asi que logre que los equipos creyeran que mi maquina era el otro extremo y todo el trafico paso por mi. Lo hice con Ettercap y lo confirme viendo en Windows que dos direcciones apuntaban a mi tarjeta. Evidencia: \texttt{ej2\_01}.
+El protocolo ARP confia en cualquiera que responda, asi que logre que los equipos creyeran que mi maquina era el otro extremo y todo el trafico paso por mi. Lo hice con Ettercap:
+\begin{lstlisting}
+sudo ettercap -T -q -i eth1 -M arp:remote /192.168.56.1// /192.168.56.103//
+\end{lstlisting}
+y lo confirme con \texttt{arp -a} en Windows: dos direcciones apuntaban a la misma tarjeta, la mia. HTTPS protege los datos, pero el envenenamiento en si sigue siendo posible; para cortarlo hacen falta entradas ARP fijas o proteccion en el switch. Evidencia: \texttt{ej2\_01}.
 
 \noindent\textbf{8. Contrasenas que viajan sin cifrar} --- CVSS 6,5 (A3, CWE-319)\\
 Como el login de ese servidor usaba HTTP (sin cifrar), estando ``en medio'' pude leer el usuario y la contrasena en texto plano (\texttt{admin} / \texttt{password}). \emph{Defensa que mostre:} levante el mismo login pero con HTTPS. Repeti el ataque y esta vez solo se veian datos cifrados, imposibles de leer (ver anexo A). Evidencia: \texttt{ej2\_02}, \texttt{ej2\_04}.
 
 \noindent\textbf{6. Enganar al DNS} --- CVSS 7,3 (CWE-350)\\
-Estando ``en medio'' tambien pude responder antes que el servidor real cuando la victima preguntaba por un dominio, y mandarla a una direccion mia. Lo probe con un dominio inventado (\texttt{testseguridad.com}) que terminaba apuntando a mi maquina. Evidencia: \texttt{ej2\_03}.
+Estando ``en medio'' tambien pude responder antes que el servidor real cuando la victima preguntaba por un dominio, y mandarla a una direccion mia. Lo probe con un dominio inventado (\texttt{testseguridad.com}), agregado al archivo \texttt{etter.dns} y usando el plugin \texttt{dns\_spoof} de Ettercap. Como victima use Metasploitable, porque Windows resuelve nombres por su tarjeta real y no por la red del laboratorio. Desde Metasploitable, \texttt{nslookup www.testseguridad.com} respondio con la IP de mi Kali. Evidencia: \texttt{ej2\_03}.
 
 \subsection*{En la red WiFi}
 
 \noindent\textbf{7. Contrasena del WiFi muy debil} --- CVSS 7,1 (CWE-521)\\
-Capture el ``saludo'' que hacen el equipo y el router al conectarse y, como la clave era facil, con aircrack y el diccionario la encontre al toque: \texttt{KEY FOUND! [123456789]}. \emph{Comparacion que hice:} WEP es inseguro de raiz (de hecho las versiones nuevas de hostapd ya ni lo permiten); WPA2 se puede romper por diccionario si la clave es debil; WPA3 usa un metodo (SAE) que resiste ese tipo de ataque. \emph{Defensa que mostre:} con una clave robusta, aircrack reviso casi la mitad del diccionario sin encontrarla. Evidencia: \texttt{ej1\_01}--\texttt{ej1\_03}, \texttt{ej1\_09}.
+Capture el ``saludo'' que hacen el equipo y el router al conectarse y, como la clave era facil, con aircrack y rockyou la encontre en menos de un segundo, en el intento 11 (a unas 80 claves por segundo): \texttt{KEY FOUND! [123456789]}. \emph{Comparacion que hice:} WEP es inseguro de raiz: usa RC4 con un vector de inicio muy corto que se repite, asi que juntando trafico se saca la clave (las versiones nuevas de hostapd ya ni lo permiten; lo levante con airbase-ng). WPA2 tiene dos debilidades: el saludo capturado permite probar claves sin conexion (diccionario), y KRACK, que reenvia el mensaje 3 del saludo para que el equipo reinstale una clave ya usada y reinicie sus contadores, lo que permite descifrar o repetir tramas (se corrige con parches). WPA3 cambia el saludo por SAE (Dragonfly): ambos lados prueban que conocen la clave sin mandar nada que sirva para atacarla sin conexion, cada sesion tiene una clave nueva y PMF es obligatorio. Por eso aircrack no pudo hacer nada con la captura WPA3. \emph{Defensa que mostre:} con una clave robusta, aircrack probo 5,4 millones de claves (38\,\% de rockyou) en unas 11 horas sin encontrarla, y le faltaban casi 18 horas mas. Evidencia: \texttt{ej1\_01}--\texttt{ej1\_03}, \texttt{ej1\_07}--\texttt{ej1\_09}.
 
 \noindent\textbf{10. Expulsar clientes del WiFi} --- CVSS 4,3 (CWE-306)\\
-Sin la proteccion de tramas (PMF), pude mandar ordenes para desconectar al cliente y forzar que se volviera a conectar (asi capturaba el saludo del problema 7). \emph{Defensa que mostre:} al activar WPA3 con PMF obligatorio, esa misma orden ya no desconecta al cliente. Evidencia: \texttt{ej1\_04}--\texttt{ej1\_07}.
+Sin la proteccion de tramas (PMF), pude mandar ordenes para desconectar al cliente y forzar que se volviera a conectar (asi capturaba el saludo del problema 7). \emph{Defensa que mostre:} al activar WPA3 con PMF obligatorio (\texttt{ieee80211w=2}), esa misma orden ya no desconecta al cliente. Ademas active el filtrado por MAC (\texttt{macaddr\_acl=1}): un equipo que no esta en la lista recibe \texttt{AUTH-REJECT}. Evidencia: \texttt{ej1\_04}--\texttt{ej1\_06}, \texttt{ej1\_10}.
 
 % ==================================================================
 \section{Relacion con MITRE ATT\&CK}
@@ -170,7 +175,8 @@ MITRE ATT\&CK es un catalogo de tecnicas que usan los atacantes reales. Estas so
 \midrule
 Entrar por la aplicacion web & Explotar aplicacion publica (T1190) & 1, 2 \\
 Probar muchas contrasenas & Fuerza bruta (T1110) & 5, 7 \\
-Ponerse en medio del trafico & Adversario en medio (T1557) & 3, 6, 8 \\
+Ponerse en medio del trafico & Adversario en medio (T1557.002) & 3, 6 \\
+Leer el trafico capturado & Captura de red (T1040) & 8 \\
 Tomar control de una cuenta & Manipulacion de cuenta (T1098) & 4 \\
 Dejar sin servicio & Denegacion de servicio de red (T1498) & 10 \\
 \bottomrule
@@ -191,7 +197,8 @@ Dejar sin servicio & Denegacion de servicio de red (T1498) & 10 \\
 \begin{enumerate}[label=\textbf{\arabic*.}]
   \item Usar siempre HTTPS y activar HSTS (obliga al navegador a no volver a HTTP), para cerrar tambien los trucos de ``bajar'' la seguridad de la conexion.
   \item Guardar las contrasenas con bcrypt o Argon2 (con sal) en vez de MD5, para que aunque alguien robe la base de datos no pueda usarlas.
-  \item Protegerse del engano de DNS con entradas fijas en los equipos criticos y protecciones en el switch.
+  \item Protegerse del engano de ARP y DNS con entradas fijas en los equipos criticos y protecciones en el switch (inspeccion ARP), y usar DNS cifrado o DNSSEC.
+  \item En el login de fuerza bruta, usar tambien consultas preparadas (la consulta todavia arma el texto a mano) y llevar el contador por usuario o IP, no solo por sesion, porque un atacante puede pedir una sesion nueva.
   \item Separar la red (una parte para invitados o dispositivos IoT) y apagar WPS en el router.
   \item En la web, agregar cabeceras de seguridad, marcar las cookies como seguras y registrar los intentos de inicio de sesion.
 \end{enumerate}
@@ -199,7 +206,7 @@ Dejar sin servicio & Denegacion de servicio de red (T1498) & 10 \\
 % ==================================================================
 \section*{Anexo A -- La defensa con HTTPS (sin captura, es salida de terminal)}
 % ==================================================================
-La prueba de la defensa HTTPS no es una imagen sino lo que mostro la terminal, por eso la copio aqui. Busque la contrasena dentro del trafico capturado: con HTTP aparecia tal cual; con HTTPS no aparece nada y solo se ven datos cifrados.
+La prueba de la defensa HTTPS no es una imagen sino lo que mostro la terminal, por eso la copio aqui. Busque la contrasena dentro del trafico capturado: con HTTP aparecia tal cual; con HTTPS no aparece nada y solo se ven datos cifrados. En el repositorio las capturas estan como \texttt{evidencias/ej2/ej2\_02\_captura\_login.pcap} y \texttt{ej2\_04\_captura\_https.pcap}.
 
 \begin{lstlisting}
 # --- Con HTTP (sin cifrar): la clave se ve ---
@@ -215,6 +222,8 @@ $ sudo tcpdump -A -r ej2_https.pcap | head -5
 ... datos cifrados, ilegibles
 \end{lstlisting}
 
-\noindent Para cerrar: HTTPS usa tres piezas distintas. Una parte asimetrica (RSA/ECDHE) para confirmar con quien hablo y acordar una clave secreta; luego un cifrado simetrico (AES) que es rapido y protege los datos; y una funcion hash (SHA-256) que asegura que nadie los cambio en el camino. MD5 y SHA-1 ya no se aceptan porque se pueden ``chocar'' (dos entradas con el mismo resultado). Si el atacante intenta bajar la seguridad o presenta un certificado falso, lo frenan la verificacion del certificado y HSTS.
+\noindent Para cerrar: HTTPS usa tres piezas distintas. Una parte asimetrica (RSA/ECDHE) para confirmar con quien hablo y acordar una clave secreta; luego un cifrado simetrico (AES) que es rapido y protege los datos; y una funcion hash (SHA-256) que asegura que nadie los cambio en el camino. MD5 y SHA-1 ya no se aceptan porque se pueden ``chocar'' (dos entradas con el mismo resultado), y con eso se podria falsificar un certificado o un mensaje.
+
+\noindent\textbf{Si el atacante intenta saltarse HTTPS:} con \emph{SSL stripping} el atacante habla HTTPS con el servidor pero le entrega a la victima la pagina en HTTP, y asi vuelve a leer todo. HSTS lo frena: el servidor le dice al navegador ``conmigo usa siempre HTTPS'', y el navegador ya no acepta HTTP para ese sitio. Si en cambio el atacante presenta su propio certificado (autofirmado), el navegador lo detecta porque no esta firmado por una autoridad en la que confie, y muestra una alerta o corta la conexion. En mi prueba use \texttt{curl -k}, que se salta esa verificacion porque mi certificado tambien es autofirmado; en un sitio real eso no se debe hacer.
 
 \end{document}
